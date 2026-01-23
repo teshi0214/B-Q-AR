@@ -2,3 +2,32 @@ google-adk>=1.0.0
 google-auth>=2.0.0
 google-auth-oauthlib>=1.0.0
 openpyxl>=3.1.0
+
+
+
+from google.adk.agents.llm_agent import Agent
+from google.adk.tools.api_registry import ApiRegistry
+
+# プロジェクトID
+PROJECT_ID = "sts-sales-demo-kanazawa"
+# MCP サーバー
+MCP_SERVER_NAME = f"projects/{PROJECT_ID}/locations/global/mcpServers/google-bigquery.googleapis.com-mcp"
+
+#ヘッダー設定
+header_provider = lambda context: {
+    "x-goog-user-project": PROJECT_ID,
+}
+# ApiRegistry初期化
+bq_api_registry = ApiRegistry(PROJECT_ID, header_provider=header_provider)
+# BigQuery MCP serverのtoolsetを取得
+registry_tools = bq_api_registry.get_toolset(   
+    mcp_server_name=MCP_SERVER_NAME
+)
+
+# エージェント定義
+root_agent = Agent(
+    name="bigquery_mcp_agent",
+    model="gemini-2.5-flash",
+    tools=[registry_tools],
+    instruction=f"あなたはBigQueryの専門家です。プロジェクトID '{PROJECT_ID}' をデフォルトとして使用し、積極的にBigQueryのツールを使って回答してください。",
+    )
