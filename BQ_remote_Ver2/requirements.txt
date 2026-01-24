@@ -31,3 +31,57 @@ root_agent = Agent(
     tools=[registry_tools],
     instruction=f"あなたはBigQueryの専門家です。プロジェクトID '{PROJECT_ID}' をデフォルトとして使用し、積極的にBigQueryのツールを使って回答してください。",
     )
+
+
+
+
+
+
+
+
+
+from google.adk.agents.llm_agent import Agent
+from google.adk.tools.api_registry import ApiRegistry
+from google.adk.artifacts import InMemoryArtifactService
+from google.adk.code_executors.unsafe_local_code_executor import UnsafeLocalCodeExecutor
+
+# プロジェクトID
+PROJECT_ID = "sts-sales-demo-kanazawa"
+# MCP サーバー
+MCP_SERVER_NAME = f"projects/{PROJECT_ID}/locations/global/mcpServers/google-bigquery.googleapis.com-mcp"
+
+#ヘッダー設定
+header_provider = lambda context: {
+    "x-goog-user-project": PROJECT_ID,
+}
+# ApiRegistry初期化
+bq_api_registry = ApiRegistry(PROJECT_ID, header_provider=header_provider)
+# BigQuery MCP serverのtoolsetを取得
+registry_tools = bq_api_registry.get_toolset(   
+    mcp_server_name=MCP_SERVER_NAME
+)
+
+#サービスを作成
+artifact_service = InMemoryArtifactService()
+
+# Python実行環境にArtifactServiceを紐付ける
+python_executor = UnsafeLocalCodeExecutor(artifact_service=artifact_service)
+
+# エージェント定義
+root_agent = Agent(
+    name="bigquery_mcp_agent",
+    model="gemini-2.5-flash",
+    tools=[registry_tools],
+    code_executor=python_executor,
+    instruction=(
+    f"あなたはBigQueryの専門家です。プロジェクトID '{PROJECT_ID}' をデフォルトとして使用してください。\n\n"
+        "【重要ルール】\n"
+        "1. ユーザーから『CSVに出力して』『ファイルにして』と依頼された場合、絶対に回答テキストの中にコードを書かないでください。\n"
+        "2. 代わりに、必ず 'python_executor' ツールを呼び出して、以下のPythonコードを実行してください。\n"
+        "   - pandasを使用してデータを整形する。\n"
+        "   - artifact_service.create_artifact(content=csv_string, display_name='filename.csv', mime_type='text/csv') を実行してファイルを保存する。\n"
+        "3. ツール実行後、保存が完了したことをユーザーに伝えてください。"
+    )
+    )
+# artifact_serviceをモデル設定に追加
+root_agent.model_config["artifact_service"] = artifact_service
